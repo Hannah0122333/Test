@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Catheter Spec Tool | 導管規格試算</title>
+    <style>
+        :root { --primary: #1a73e8; --secondary: #34a853; --warning: #d93025; }
+        body { font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; background: #f0f4f8; padding: 15px; }
+        .card { max-width: 500px; margin: auto; background: white; padding: 25px; border-radius: 20px; box-shadow: 0 10px 40px rgba(0,0,0,0.1); }
+        .lang-switcher { text-align: right; margin-bottom: 15px; }
+        .lang-btn { background: #eee; border: none; padding: 5px 10px; border-radius: 5px; cursor: pointer; font-size: 0.8rem; margin-left: 5px; }
+        h2 { color: var(--primary); text-align: center; margin-bottom: 25px; font-size: 1.4rem; }
+        label { display: block; margin: 15px 0 8px; font-weight: 600; color: #555; }
+        input, select { width: 100%; padding: 14px; border: 1px solid #ddd; border-radius: 12px; font-size: 16px; box-sizing: border-box; }
+        .btn-main { width: 100%; padding: 16px; background: var(--primary); color: white; border: none; border-radius: 12px; font-size: 18px; font-weight: bold; cursor: pointer; margin-top: 25px; transition: 0.3s; }
+        .btn-main:hover { background: #1557b0; }
+        .result-box { margin-top: 25px; padding: 20px; background: #f8f9fa; border-radius: 15px; display: none; border: 1px solid #eef0f2; }
+        .res-row { display: flex; justify-content: space-between; margin-bottom: 12px; font-size: 1.05rem; border-bottom: 1px solid #eee; padding-bottom: 8px; }
+        .val { font-weight: bold; color: var(--primary); }
+        .btn-email { width: 100%; padding: 14px; background: var(--secondary); color: white; border: none; border-radius: 12px; font-size: 16px; font-weight: bold; cursor: pointer; margin-top: 15px; }
+        .warning-text { color: var(--warning); font-size: 0.9rem; margin-top: 10px; font-weight: bold; line-height: 1.6; }
+        .en-sub { display: block; font-size: 0.8rem; opacity: 0.8; font-weight: normal; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div class="lang-switcher">
+        <button class="lang-btn" onclick="switchLang('zh')">繁體中文</button>
+        <button class="lang-btn" onclick="switchLang('en')">English</button>
+    </div>
+    
+    <h2 id="t-title">導管需求規格試算</h2>
+    
+    <label id="t-label-size">外徑尺寸 (mm)</label>
+    <input type="number" id="mm" placeholder="e.g. 2.5" step="0.1">
+
+    <label id="t-label-hard">材質硬度</label>
+    <select id="hardness">
+        <option value="Very Soft">Very Soft (<75A)</option>
+        <option value="Soft">Soft (75A~85A)</option>
+        <option value="Medium">Medium (88A~65D)</option>
+        <option value="Hard">Hard (65D~75D)</option>
+        <option value="Very Hard">Very Hard (>75D)</option>
+    </select>
+
+    <label id="t-label-len">預計生產長度 (m)</label>
+    <input type="number" id="length" placeholder="e.g. 2000">
+
+    <button class="btn-main" id="t-btn-calc" onclick="calc()">開始估算 / Calculate</button>
+
+    <div id="res" class="result-box">
+        <div class="res-row"><span id="t-res-type">導管種類:</span> <span id="resType" class="val"></span></div>
+        <div class="res-row"><span id="t-res-fr">換算尺寸:</span> <span id="resFr" class="val"></span></div>
+        <div class="res-row"><span id="t-res-mat">材料用量:</span> <span id="resMat" class="val"></span></div>
+        
+        <div id="warning" class="warning-text"></div>
+        
+        <button class="btn-email" id="t-btn-email" onclick="sendEmail()">📧 發送詢價意向 / Inquiry</button>
+    </div>
+</div>
+
+<script>
+let currentLang = 'zh';
+let currentData = {};
+
+const i18n = {
+    zh: {
+        title: "導管需求規格試算", labelSize: "外徑尺寸 (mm)", labelHard: "材質硬度", labelLen: "預計生產長度 (m)",
+        btnCalc: "開始估算", resType: "導管種類:", resFr: "換算尺寸:", resMat: "估計用量:", btnEmail: "📧 發送詢價意向",
+        warnX: "⚠️ 目前暫不支援此規格生產<br><span class='en-sub'>Current specification is not supported for production.</span>", 
+        warnSample: "💡 目前僅供打樣測試，量產需評估<br><span class='en-sub'>Available for sampling only; mass production requires further evaluation.</span>",
+        mailBody: "您好，我對以下導管規格有開發需求："
+    },
+    en: {
+        title: "Catheter Spec Calculator", labelSize: "Outer Diameter (mm)", labelHard: "Material Hardness", labelLen: "Length Needed (m)",
+        btnCalc: "Calculate Now", resType: "Category:", resFr: "Converted Size:", resMat: "Material Needed:", btnEmail: "📧 Send Inquiry",
+        warnX: "⚠️ Production not supported for this spec<br><span class='en-sub'>目前暫不支援此規格生產</span>", 
+        warnSample: "💡 Sample only, mass production requires evaluation<br><span class='en-sub'>目前僅供打樣測試，量產需評估</span>",
+        mailBody: "Hello, I am interested in the following catheter specifications:"
+    }
+};
+
+function switchLang(lang) {
+    currentLang = lang;
+    document.getElementById('t-title').innerText = i18n[lang].title;
+    document.getElementById('t-label-size').innerText = i18n[lang].labelSize;
+    document.getElementById('t-label-hard').innerText = i18n[lang].labelHard;
+    document.getElementById('t-label-len').innerText = i18n[lang].labelLen;
+    document.getElementById('t-btn-calc').innerText = i18n[lang].btnCalc;
+    document.getElementById('t-res-type').innerText = i18n[lang].resType;
+    document.getElementById('t-res-fr').innerText = i18n[lang].resFr;
+    document.getElementById('t-res-mat').innerText = i18n[lang].resMat;
+    document.getElementById('t-btn-email').innerText = i18n[lang].btnEmail;
+    if(currentData.status) updateWarning();
+}
+
+function updateWarning() {
+    let w = "";
+    if(currentData.status === "X") w = i18n[currentLang].warnX;
+    else if(currentData.status === "Sample Only") w = i18n[currentLang].warnSample;
+    document.getElementById('warning').innerHTML = w;
+}
+
+function calc() {
+    const mm = parseFloat(document.getElementById('mm').value);
+    const hard = document.getElementById('hardness').value;
+    const len = parseFloat(document.getElementById('length').value) || 0;
+    if(!mm) return;
+
+    let type, uw, status;
+    if (mm < 1) { type="Micro"; uw=1; status=(hard.includes("Hard"))?"Sample Only":"X"; }
+    else if (mm < 2) { type="Small"; uw=2; status=(hard==="Very Soft")?"X":"O"; }
+    else if (mm < 3) { type="General"; uw=3; status="O"; }
+    else if (mm < 5) { type="Large"; uw=5; status=(hard==="Soft"||hard==="Medium")?"O":"Sample Only"; }
+    else { type="Big"; uw=10; status="Sample Only"; }
+
+    const fr = (mm * 3).toFixed(1);
+    const mat = ((uw/1000)*len).toFixed(2);
+    currentData = { mm, fr, type, hard, len, mat, status };
+
+    document.getElementById('res').style.display = 'block';
+    document.getElementById('resType').innerText = `${type} (${status})`;
+    document.getElementById('resFr').innerText = `${fr} Fr`;
+    document.getElementById('resMat').innerText = `${mat} kg`;
+    
+    updateWarning();
+}
+
+function sendEmail() {
+    // 設定收件人為 萬佛朝宗股份有限公司
+    const recipient = "towardsbuddhaincorporation@gmail.com";
+    const recipientName = "萬佛朝宗股份有限公司";
+    
+    const subject = encodeURIComponent(`Catheter Inquiry - ${currentData.type} (${currentData.mm}mm) - From Web Tool`);
+    const body = encodeURIComponent(
+        `${i18n[currentLang].mailBody}\n\n` +
+        `-------------------------------------------\n` +
+        `Size: ${currentData.mm} mm (${currentData.fr} Fr)\n` +
+        `Hardness: ${currentData.hard}\n` +
+        `Length: ${currentData.len} m\n` +
+        `Category: ${currentData.type}\n` +
+        `Status: ${currentData.status}\n` +
+        `Est. Material: ${currentData.mat} kg\n` +
+        `-------------------------------------------\n\n` +
+        `Please contact me for further discussion. Thanks.`
+    );
+    
+    // mailto 格式：mailto:名稱 <地址>?...
+    window.location.href = `mailto:${recipientName} <${recipient}>?subject=${subject}&body=${body}`;
+}
+</script>
+</body>
+</html>
